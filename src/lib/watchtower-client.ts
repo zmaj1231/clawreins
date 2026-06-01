@@ -43,6 +43,23 @@ export interface SignupCliResult {
   message: string;
 }
 
+export interface RedeemMemberEnrollmentResult {
+  api_key: string;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    role: 'member';
+    org_id: string | null;
+  };
+  enrollment?: {
+    id: string;
+    prefix: string;
+    expires_at: string;
+  };
+  dashboard_url?: string;
+}
+
 /**
  * POST /api/auth/signup-cli — creates or signs in a user by email and returns
  * a fresh API key + magic-link dashboard URL. No prior key needed.
@@ -75,6 +92,72 @@ export async function signupCli(
   }
 
   return { api_key, dashboard_url, message };
+}
+
+/**
+ * POST /api/auth/member-enrollment/redeem — redeems the per-employee enrollment
+ * secret created by Reins Cloud for a fresh API key.
+ */
+export async function redeemMemberEnrollmentToken(
+  token: string,
+  baseUrl: string
+): Promise<RedeemMemberEnrollmentResult> {
+  const url = buildWatchtowerUrl(baseUrl, '/api/auth/member-enrollment/redeem');
+  const { status, body } = await nodeRequest(
+    'POST',
+    url,
+    {},
+    JSON.stringify({ token }),
+    15_000
+  );
+
+  if (status < 200 || status >= 300) {
+    throw new Error(`Reins enrollment redemption failed: HTTP ${status} — ${body.trim()}`);
+  }
+
+  const raw = JSON.parse(body) as unknown;
+  const p = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const api_key = typeof p['api_key'] === 'string' ? p['api_key'] : '';
+  if (!api_key) {
+    throw new Error('Reins enrollment redemption returned no API key.');
+  }
+
+  return {
+    api_key,
+    dashboard_url: typeof p['dashboard_url'] === 'string' ? p['dashboard_url'] : undefined,
+    user:
+      p['user'] && typeof p['user'] === 'object'
+        ? (() => {
+            const user = p['user'] as Record<string, unknown>;
+            return typeof user['id'] === 'string' &&
+              typeof user['name'] === 'string' &&
+              typeof user['email'] === 'string'
+                ? {
+                  id: user['id'],
+                  name: user['name'],
+                  email: user['email'],
+                  role: 'member',
+                  org_id: typeof user['org_id'] === 'string' ? user['org_id'] : null,
+                }
+              : undefined;
+          })()
+        : undefined,
+    enrollment:
+      p['enrollment'] && typeof p['enrollment'] === 'object'
+        ? (() => {
+            const enrollment = p['enrollment'] as Record<string, unknown>;
+            return typeof enrollment['id'] === 'string' &&
+              typeof enrollment['prefix'] === 'string' &&
+              typeof enrollment['expires_at'] === 'string'
+              ? {
+                  id: enrollment['id'],
+                  prefix: enrollment['prefix'],
+                  expires_at: enrollment['expires_at'],
+                }
+              : undefined;
+          })()
+        : undefined,
+  };
 }
 
 export interface RunStartPayload {

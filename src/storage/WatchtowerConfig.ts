@@ -14,6 +14,7 @@ export interface WatchtowerSettings {
   org_id?: string;
   team_id?: string;
   device_id?: string;
+  enrollmentToken?: string;
 }
 
 interface ReinsConfigFile {
@@ -27,6 +28,11 @@ export interface WatchtowerCredentials {
   dashboardUrl?: string;
   email?: string;
   source: 'config' | 'env';
+}
+
+export interface WatchtowerEnrollment {
+  token: string;
+  baseUrl: string;
 }
 
 function getWatchtowerConfigFilePath(): string {
@@ -105,6 +111,28 @@ export async function resolveWatchtowerCredentials(): Promise<WatchtowerCredenti
     dashboardUrl: saved?.dashboardUrl?.trim(),
     email: saved?.email?.trim(),
     source: 'config',
+  };
+}
+
+export async function resolveWatchtowerEnrollment(): Promise<WatchtowerEnrollment | null> {
+  const saved = await loadWatchtowerSettings();
+  const baseUrl =
+    process.env.REINS_CLOUD_BASE_URL?.trim()
+    || saved?.baseUrl?.trim()
+    || DEFAULT_WATCHTOWER_BASE_URL;
+
+  const token =
+    process.env.REINS_MEMBER_ENROLLMENT_TOKEN?.trim()
+    || saved?.enrollmentToken?.trim()
+    || '';
+
+  if (!token) {
+    return null;
+  }
+
+  return {
+    token,
+    baseUrl,
   };
 }
 

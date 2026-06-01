@@ -8,7 +8,7 @@ Reins enforces deterministic security policies on every agent action, scans your
 
 ## How hooks work
 
-**PreToolUse** fires before every `Bash`, `Edit`, `MultiEdit`, `Write`, and MCP tool call.
+**PreToolUse** fires before every tool call.
 
 | Hook exit | Meaning | What to do |
 |-----------|---------|------------|
@@ -81,13 +81,14 @@ When connected, Reins Cloud provides:
 - CRITICAL rules set by admins that cannot be locally overridden
 - Centralized audit review across all agents and devices
 
-Connect during `reins init` (Step 7 prompts for your email — no API key paste needed).
+Connect during `reins init` (Step 7 uses the managed enrollment token when present; email signup remains the fallback).
 
 Set via env vars:
 
 ```bash
 REINS_WATCHTOWER_API_KEY=cr_...
 REINS_WATCHTOWER_BASE_URL=https://app.pegasi.ai  # default
+REINS_MEMBER_ENROLLMENT_TOKEN=enr_...
 ```
 
 Config lives at `~/.openclaw/reins/config.json`.

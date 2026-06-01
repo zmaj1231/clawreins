@@ -21,8 +21,19 @@ import { getProtectedModules } from '../plugin/tool-interceptor';
 import { syncToolShieldDefaults } from '../toolshield/sync';
 import { runSetupScan } from './scan';
 import { installWatchtowerSchedule, supportsScheduledScans } from './scheduler';
-import { resolveWatchtowerCredentials, saveWatchtowerSettings, DEFAULT_WATCHTOWER_BASE_URL } from '../storage/WatchtowerConfig';
-import { signupCli, validateApiKey, fetchPolicies, fetchShellPolicies } from '../lib/watchtower-client';
+import {
+  resolveWatchtowerEnrollment,
+  resolveWatchtowerCredentials,
+  saveWatchtowerSettings,
+  DEFAULT_WATCHTOWER_BASE_URL,
+} from '../storage/WatchtowerConfig';
+import {
+  redeemMemberEnrollmentToken,
+  signupCli,
+  validateApiKey,
+  fetchPolicies,
+  fetchShellPolicies,
+} from '../lib/watchtower-client';
 import { installClaudeCodeHooks } from '../lib/hook-installer';
 
 type SecurityLevel = 'permissive' | 'balanced' | 'strict' | 'custom';
@@ -262,6 +273,52 @@ async function maybeOfferWatchtowerSchedule(): Promise<string | null> {
   return result.descriptor;
 }
 
+async function connectWithEnterpriseEnrollment(jsonMode: boolean, warnings: string[]): Promise<boolean> {
+  const enrollment = await resolveWatchtowerEnrollment();
+  if (!enrollment) {
+    return false;
+  }
+
+  try {
+    if (!jsonMode) {
+      console.log(chalk.bold('Step 7: Redeeming employee enrollment...'));
+      console.log(chalk.dim('  Using managed Reins Cloud enrollment token.'));
+    }
+
+    const result = await redeemMemberEnrollmentToken(enrollment.token, enrollment.baseUrl);
+    await saveWatchtowerSettings({
+      apiKey: result.api_key,
+      baseUrl: enrollment.baseUrl,
+      dashboardUrl: result.dashboard_url,
+      org_id: result.user?.org_id ?? undefined,
+      email: result.user?.email ?? undefined,
+      connectedAt: new Date().toISOString(),
+    });
+
+    if (!jsonMode) {
+      console.log(chalk.green('✅ Connected to Reins Cloud via employee enrollment'));
+      if (result.user) {
+        console.log(chalk.dim(`  Employee: ${result.user.name} (${result.user.email})`));
+        if (result.user.org_id) {
+          console.log(chalk.dim(`  Organization: ${result.user.org_id}`));
+        }
+      }
+      console.log(chalk.dim(`  Dashboard: ${result.dashboard_url ?? enrollment.baseUrl}`));
+      console.log('');
+    }
+
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    warnings.push(`Reins Cloud employee enrollment failed: ${message}`);
+    if (!jsonMode) {
+      console.log(chalk.yellow(`⚠️  Employee enrollment failed: ${message}`));
+      console.log('');
+    }
+    return false;
+  }
+}
+
 export async function initWizard(options: InitWizardOptions = {}): Promise<InitSuccessOutput> {
   const nonInteractive = options.nonInteractive === true;
   const jsonMode = options.json === true;
@@ -487,7 +544,9 @@ export async function initWizard(options: InitWizardOptions = {}): Promise<InitS
   }
 
   // Step 7: Watchtower API key + Claude Code hooks (interactive only)
-  if (!nonInteractive) {
+  const enterpriseConnected = await connectWithEnterpriseEnrollment(jsonMode, warnings);
+
+  if (!enterpriseConnected && !nonInteractive) {
     const { connectWatchtower } = await inquirer.prompt([{
       type: 'confirm',
       name: 'connectWatchtower',

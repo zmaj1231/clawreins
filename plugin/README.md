@@ -15,7 +15,7 @@ The plugin hooks call the globally installed `@pegasi/reins` package. `reins ini
 
 | Component | What it does |
 |-----------|-------------|
-| **PreToolUse hooks** | Intercept every `Bash`, `Edit`, `MultiEdit`, `Write`, and MCP call before execution |
+| **PreToolUse hooks** | Intercept every tool call before execution |
 | **PostToolUse hooks** | Log every decision to `~/.openclaw/reins/decisions.jsonl` |
 | **`reins` skill** | Teaches Claude how to respond when an action is blocked |
 
@@ -42,9 +42,51 @@ reins status
 reins audit -n 5
 ```
 
-## Links
+## Reins Cloud
 
-- [Docs](https://app.pegasi.ai/docs)
-- [Watchtower Dashboard](https://app.pegasi.ai)
-- [npm package](https://www.npmjs.com/package/@pegasi/reins)
-- [GitHub](https://github.com/pegasi-ai/reins)
+When connected, Reins Cloud provides:
+- Org/team policies pulled on a schedule and merged with local overrides
+- CRITICAL rules set by admins that cannot be locally overridden
+- Centralized audit review across all agents and devices
+
+Connect during `reins init`:
+- managed enrollment token when present
+- email signup fallback for manual setups
+
+Set via env vars:
+
+```bash
+REINS_WATCHTOWER_API_KEY=cr_...
+REINS_WATCHTOWER_BASE_URL=https://app.pegasi.ai  # default
+REINS_MEMBER_ENROLLMENT_TOKEN=enr_...
+```
+
+Config lives at `~/.openclaw/reins/config.json`.
+
+## Policy merge order (highest to lowest priority)
+
+1. Reins Cloud org policies — CRITICAL rules are immutable
+2. Reins Cloud team policies
+3. Local overrides at `~/.openclaw/reins/policy.json`
+4. Built-in defaults (balanced: reads ALLOW, writes ASK, deletes DENY)
+
+If Reins Cloud is unreachable, last-cached policies still enforce. Never fails open.
+
+## Audit log
+
+Append-only JSONL at `~/.openclaw/reins/decisions.jsonl`:
+
+```json
+{"timestamp":"2026-04-15T22:39:42Z","module":"Shell","method":"bash","decision":"BLOCKED","reason":"critical: rm -rf /","tool":"Bash","decisionTime":12}
+```
+
+View with `reins audit -n 50` or stream with `tail -f ~/.openclaw/reins/decisions.jsonl`.
+
+## Setup (if not installed)
+
+```bash
+npm install -g @pegasi-ai/reins
+reins init
+```
+
+`reins init` installs hooks into `.claude/settings.json`, installs this skill, and runs an initial security scan.
